@@ -1,0 +1,13 @@
+-- O que o motor fez com cada entrega da Zernio.
+--
+-- `motivo` conta o que aconteceu NA CHEGADA: assinatura, leitura, amarracao.
+-- Esta coluna conta o que aconteceu DEPOIS: automacao casou e respondeu,
+-- ninguem casou, pessoa ja tinha recebido, limite por hora. Sao duas perguntas
+-- diferentes, e juntar as duas na mesma coluna apagaria a primeira -- que e
+-- justamente a que diz se a entrega chegou boa.
+--
+-- E a diferenca que a tela precisa: "chegou e nenhuma automacao casou" manda
+-- olhar a automacao, "chegou e a conta nao esta amarrada" manda clicar num
+-- botao, e "nao chegou nada" manda olhar o cadastro na Zernio. Sem isso, as
+-- tres parecem a mesma linha.
+alter table zernio_entregas add column if not exists resultado text;

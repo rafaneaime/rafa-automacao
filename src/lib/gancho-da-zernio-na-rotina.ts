@@ -1,32 +1,29 @@
 /**
- * A versão sem Zernio do gancho da rotina diária.
+ * O fio entre a rotina diária e a conexão pela Zernio.
  *
- * Entra no lugar de `gancho-da-zernio-na-rotina.ts` nos pacotes que não levam a
- * conexão pela Zernio, declarada em `distribuicao.json`.
+ * Existe para que `src/app/api/cron/refresh-token/route.ts` seja o mesmo
+ * arquivo em todos os pacotes. A rotina é da base: ela renova o token da Meta
+ * em toda instalação. Enquanto houve pacote sem a Zernio, importar
+ * `@/lib/zernio/conexao` direto de lá mandava para o repositório de destino uma
+ * rotina sem o módulo de que ela depende, e o `npm run build` falhava na conta
+ * de quem instalasse; era a versão vazia deste arquivo que fechava esse buraco.
  *
- * `'sem-token'` é a MESMA palavra que a função de verdade devolve na instalação
- * que não conectou pelo botão. Então a resposta da rotina é igual nos dois
- * pacotes, e quem lê o JSON dela não precisa saber se esta instalação tem a
- * Zernio: não há caso novo a tratar, há a mesma palavra de sempre.
+ * Em 09/12/2026 o conector entrou também no pacote gratuito e a versão vazia
+ * foi removida: hoje todo pacote que leva a rotina leva a Zernio. O gancho
+ * fica porque continua sendo o ponto único de importação, e é aqui que a
+ * substituição volta a ser declarada se algum pacote futuro deixar de levar o
+ * conector.
+ *
+ * Gancho próprio, e não o `gancho-da-zernio.tsx`, por dois motivos: aquele é da
+ * tela de configuração, e passar a rotina por ele arrastaria a tela inteira
+ * para dentro do pacote da rotina. Ver ARCHITECTURE.md seção 13.
  */
-/**
- * As MESMAS palavras de `EstadoDaManutencao` em `src/lib/zernio/conexao.ts`.
- *
- * Repetidas aqui porque este arquivo não pode importar aquele: ele existe
- * justamente nos pacotes onde aquele não está. A repetição tem guarda em
- * `tests/distribuicao.test.ts`, que reprova se as duas listas se separarem.
- *
- * O tipo precisa ser o mesmo, e não só a palavra devolvida: um tipo mais
- * estreito aqui faz o `tsc` do pacote recusar teste que vale na fonte, e o
- * sintoma aparece longe, na exportação.
- */
-export type EstadoDaManutencao =
-  | 'sem-token'
-  | 'renovada'
-  | 'ocupada'
-  | 'precisa-reconectar'
-  | 'falhou';
+export { manterConexaoDaZernio } from '@/lib/zernio/conexao';
 
-export async function manterConexaoDaZernio(): Promise<EstadoDaManutencao> {
-  return 'sem-token';
-}
+/*
+ * O tipo viaja junto de propósito. Quem testa a rotina precisa tipar o dobro da
+ * função, e o único módulo que existe em TODOS os pacotes é este. Sem o tipo
+ * aqui, o teste da rotina teria de importar `@/lib/zernio/conexao`, que é
+ * exatamente o que o gancho existe para evitar.
+ */
+export type { EstadoDaManutencao } from '@/lib/zernio/conexao';
