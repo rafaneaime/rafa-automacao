@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { env } from '@/lib/env';
+import { falaPelaMeta } from '@/lib/meta/dialeto';
 import { WEBHOOK_FIELDS } from '@/lib/meta/subscribe';
 import {
   credencialPresente,
@@ -50,6 +50,7 @@ export default async function ConfiguracaoPage({
   const bancoInformado = credencialPresente(process.env.DATABASE_URL);
   let bancoOperacional = bancoInformado;
   let account: Account | null = null;
+  let contas: Account[] = [];
   let linhasResumo: LinhasDoResumo | null = null;
 
   if (bancoInformado) {
@@ -57,17 +58,25 @@ export default async function ConfiguracaoPage({
       // O import também fica dentro da guarda: `db.ts` cria o cliente Neon no
       // carregamento. URL ausente ou inválida não pode derrubar justamente a
       // tela que existe para contar que a instalação está incompleta.
-      const [{ getFirstAccount }, { resumirBanco, resumoEmLinhas }] =
+      const [{ listarContas }, { resumirBanco, resumoEmLinhas }] =
         await Promise.all([
           import('@/lib/repo/accounts'),
           import('@/lib/repo/contacts'),
         ]);
-      account = await getFirstAccount();
+      /*
+       * Todas, e não só a primeira: a cobrança da assinatura da Meta mais
+       * abaixo depende do dialeto das contas, e a mesma instalação pode ter
+       * uma conta antiga da Meta e uma nova da Zernio. A ordem é a mesma de
+       * `getFirstAccount`, então a conta mostrada é a de antes.
+       */
+      contas = await listarContas();
+      account = contas[0] ?? null;
       const resumo = account ? await resumirBanco(account.id) : null;
       linhasResumo = resumo ? resumoEmLinhas(resumo) : null;
     } catch {
       bancoOperacional = false;
       account = null;
+      contas = [];
       linhasResumo = null;
     }
   }
@@ -86,7 +95,20 @@ export default async function ConfiguracaoPage({
     // sobrando faz a tela dizer que esta ligado enquanto nada e guardado.
     atendimento: process.env.RADAR_INBOX_ENABLED?.trim() === 'true',
   };
-  const estados = integracoesDoPainel(TEM_ATENDIMENTO).map((integracao) => ({
+  /*
+   * Cobra quando alguma conta fala com a Meta, e também quando a chave já está
+   * posta: instalação que configurou está no caminho antigo, e some a linha
+   * dela seria esconder o que ela precisa conferir. Instalação nova, sem conta
+   * e sem chave, ainda não escolheu caminho — e o caminho que oferecemos agora
+   * é a Zernio, então ela não começa cobrando chave de aplicativo na Meta.
+   */
+  const cobraAssinaturaDaMeta =
+    contas.some((conta) => falaPelaMeta(conta.dialeto)) ||
+    credencialPresente(process.env.IG_APP_SECRET);
+  const estados = integracoesDoPainel(
+    TEM_ATENDIMENTO,
+    cobraAssinaturaDaMeta,
+  ).map((integracao) => ({
     integracao,
     estado: estadoDaIntegracao(integracao, presentes[integracao.id]),
   }));
@@ -96,6 +118,14 @@ export default async function ConfiguracaoPage({
   const host = (await headers()).get('host') ?? 'localhost:3000';
   const protocolo = host.startsWith('localhost') ? 'http' : 'https';
   const callbackUrl = `${protocolo}://${host}/api/webhook`;
+
+  /*
+   * Lida como toda credencial desta tela, e não por `env.verifyToken()`: o
+   * `required()` estoura quando falta, e quem conecta pela Zernio não tem esta
+   * variável — ela serve só ao webhook do portal da Meta. A tela que guarda o
+   * botão de conectar não pode cair por faltar o valor do outro caminho.
+   */
+  const verifyToken = (process.env.VERIFY_TOKEN ?? '').trim();
 
   const diasRestantes = account?.tokenExpiresAt
     ? Math.round(
@@ -161,35 +191,37 @@ export default async function ConfiguracaoPage({
         </section>
       )}
 
-      <section className={CARD}>
-        <h2 className="mb-1 font-medium">Webhook no portal do Meta</h2>
-        <p className="mb-3 text-sm text-tinta-fraca">
-          Em developers.facebook.com, produto Webhooks, objeto Instagram. Cole os
-          dois valores abaixo e assine os campos listados.
-        </p>
-
-        <label className="block text-sm text-tinta-fraca">
-          Callback URL
-          <code className={VALOR}>{callbackUrl}</code>
-        </label>
-
-        <label className="mt-3 block text-sm text-tinta-fraca">
-          Verify Token
-          <code className={VALOR}>{env.verifyToken()}</code>
-        </label>
-
-        <label className="mt-3 block text-sm text-tinta-fraca">
-          Campos assinados
-          <code className={VALOR}>{WEBHOOK_FIELDS}</code>
-        </label>
-
-        {protocolo === 'http' && (
-          <p className="mt-3 text-sm text-interessado-forte">
-            Você está em localhost. O Meta exige HTTPS público — faça o deploy na
-            Vercel e volte aqui para copiar a URL de produção.
+      {verifyToken && (
+        <section className={CARD}>
+          <h2 className="mb-1 font-medium">Webhook no portal do Meta</h2>
+          <p className="mb-3 text-sm text-tinta-fraca">
+            Em developers.facebook.com, produto Webhooks, objeto Instagram. Cole
+            os dois valores abaixo e assine os campos listados.
           </p>
-        )}
-      </section>
+
+          <label className="block text-sm text-tinta-fraca">
+            Callback URL
+            <code className={VALOR}>{callbackUrl}</code>
+          </label>
+
+          <label className="mt-3 block text-sm text-tinta-fraca">
+            Verify Token
+            <code className={VALOR}>{verifyToken}</code>
+          </label>
+
+          <label className="mt-3 block text-sm text-tinta-fraca">
+            Campos assinados
+            <code className={VALOR}>{WEBHOOK_FIELDS}</code>
+          </label>
+
+          {protocolo === 'http' && (
+            <p className="mt-3 text-sm text-interessado-forte">
+              Você está em localhost. O Meta exige HTTPS público — faça o deploy
+              na Vercel e volte aqui para copiar a URL de produção.
+            </p>
+          )}
+        </section>
+      )}
 
       {bancoOperacional && <SecaoDaZernio resultado={resultadoDaZernio} />}
 

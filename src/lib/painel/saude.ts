@@ -86,11 +86,25 @@ export const ATENDIMENTO: Integracao = {
 /**
  * A lista que a tela mostra. `temAtendimento` vem da navegacao, que e o
  * arquivo trocado em cada produto — e e por isso que a decisao nao mora aqui.
+ *
+ * `cobraAssinaturaDaMeta` existe pelo mesmo motivo do Atendimento, um nível
+ * acima: quem conecta pela Zernio não tem aplicativo na Meta, e quem assina a
+ * entrega é a Zernio. Nessa instalação a linha diria "Assinatura do Meta:
+ * Faltando" com a frase "as notificações são recusadas" — as duas falsas, e
+ * mandando a pessoa procurar uma chave que não tem onde ser usada.
+ *
+ * O padrão é cobrar, que é o que sempre existiu: assim nenhuma tela que não
+ * saiba olhar o dialeto das contas deixa de cobrar sem querer. Quem decide é
+ * quem leu as contas.
  */
 export function integracoesDoPainel(
   temAtendimento: boolean,
+  cobraAssinaturaDaMeta = true,
 ): readonly Integracao[] {
-  return temAtendimento ? [...INTEGRACOES, ATENDIMENTO] : INTEGRACOES;
+  const base = cobraAssinaturaDaMeta
+    ? INTEGRACOES
+    : INTEGRACOES.filter((integracao) => integracao.id !== 'assinatura_meta');
+  return temAtendimento ? [...base, ATENDIMENTO] : base;
 }
 
 /**
