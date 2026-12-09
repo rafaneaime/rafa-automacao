@@ -149,7 +149,21 @@ export type ProcessDeps = {
     igUserId: string,
     token: string,
   ): Promise<void>;
-  publicReply(commentId: string, message: string, token: string): Promise<unknown>;
+  /**
+   * `postId` é a publicação do comentário, e vai no fim por compatibilidade.
+   *
+   * A Meta endereça a resposta pelo comentário sozinho e não usa este valor. A
+   * Zernio pede os dois, post e comentário, e sem o post não existe endereço.
+   * O motor já tinha a publicação na mão (é a mídia do evento), então passá-la
+   * adiante é não jogar fora o que já se sabe — e é opcional para a base, que
+   * entrega a função do Meta direto.
+   */
+  publicReply(
+    commentId: string,
+    message: string,
+    token: string,
+    postId?: string | null,
+  ): Promise<unknown>;
   privateReply(
     accountIgId: string,
     commentId: string,
@@ -169,6 +183,8 @@ export type ProcessDeps = {
     // ele, a compra que volta pelo link não sabe dizer qual oferta a gerou, e
     // "esta oferta converteu melhor" vira uma pergunta sem resposta.
     automationId: number | null,
+    /** A publicação do comentário. Mesma razão do `postId` de `publicReply`. */
+    postId?: string | null,
   ): Promise<unknown>;
   sendDm(
     accountIgId: string,
@@ -412,6 +428,9 @@ async function processComment(
           event.commentId,
           deps.pick(publicStep.variants),
           account.accessToken,
+          // A publicação do comentário. A Meta não usa; a Zernio endereça por
+          // ela. Ver o `postId` em `ProcessDeps`.
+          event.mediaId,
         );
       }
       // Só a DM conta como "mensagem entregue": a resposta pública é
@@ -428,6 +447,7 @@ async function processComment(
           dmStep.buttons,
           account.accessToken,
           automation.id,
+          event.mediaId,
         );
         return 1;
       }

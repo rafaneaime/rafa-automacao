@@ -32,6 +32,7 @@ const {
   listRecentEvents,
   recebimentoPorTipo,
   diagnosticarPessoa,
+  manterConexaoDaZernio,
 } = vi.hoisted(() => ({
   getFirstAccount: vi.fn(),
   updateAccountToken: vi.fn(),
@@ -47,6 +48,16 @@ const {
   listRecentEvents: vi.fn(),
   recebimentoPorTipo: vi.fn(),
   diagnosticarPessoa: vi.fn(),
+  /*
+   * Tipado pelo GANCHO, nao por `../src/lib/zernio/conexao`.
+   *
+   * Este arquivo viaja no pacote base, e a base nao leva o modulo da Zernio:
+   * tipar pelo modulo fazia o `tsc` do pacote exportado parar em
+   * "Cannot find module", com a fonte verde em casa. O gancho existe em todos
+   * os pacotes, e e por ele que a rotina chama.
+   */
+  manterConexaoDaZernio:
+    vi.fn<typeof import('../src/lib/gancho-da-zernio-na-rotina').manterConexaoDaZernio>(),
 }));
 
 vi.mock('../src/lib/repo/accounts', () => ({ getFirstAccount, updateAccountToken }));
@@ -60,6 +71,7 @@ vi.mock('../src/lib/auth', () => ({ requirePanelSession }));
 vi.mock('../src/lib/repo/deliveries', () => ({ listDeliveries }));
 vi.mock('../src/lib/repo/webhook-events', () => ({ listRecentEvents, recebimentoPorTipo }));
 vi.mock('../src/lib/repo/diagnostico', () => ({ diagnosticarPessoa }));
+vi.mock('../src/lib/gancho-da-zernio-na-rotina', () => ({ manterConexaoDaZernio }));
 
 const CONTA = {
   id: 1,
@@ -97,6 +109,7 @@ beforeEach(() => {
   listRecentEvents.mockReset().mockResolvedValue([]);
   recebimentoPorTipo.mockReset().mockResolvedValue({ comentarios: 0, entrada: 0 });
   diagnosticarPessoa.mockReset().mockResolvedValue(null);
+  manterConexaoDaZernio.mockReset().mockResolvedValue('renovada');
 });
 
 afterEach(() => {
@@ -104,6 +117,31 @@ afterEach(() => {
 });
 
 describe('a rotina diária com a porta aberta', () => {
+  /*
+   * A conexão pela Zernio é da INSTALAÇÃO, não da conta. Então ela se mantém
+   * mesmo quando esta rotina não tem o que fazer do lado da Meta: painel sem
+   * conta conectada ainda tem uma autorização de 30 dias para não deixar
+   * vencer, e era aqui que ela venceria calada.
+   */
+  it('mantém a conexão pela Zernio mesmo sem conta nenhuma conectada', async () => {
+    getFirstAccount.mockResolvedValue(null);
+    const GET = await rotaDiaria();
+
+    const corpo = await (await GET(pedido())).json();
+
+    expect(manterConexaoDaZernio).toHaveBeenCalledTimes(1);
+    expect(corpo.zernio).toBe('renovada');
+  });
+
+  it('diz na resposta quando a autorização acabou e ela precisa reconectar', async () => {
+    manterConexaoDaZernio.mockResolvedValue('precisa-reconectar');
+    const GET = await rotaDiaria();
+
+    const corpo = await (await GET(pedido())).json();
+
+    expect(corpo.zernio).toBe('precisa-reconectar');
+  });
+
   it('confere a inscrição na primeira chamada', async () => {
     const GET = await rotaDiaria();
 

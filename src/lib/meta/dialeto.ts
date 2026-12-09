@@ -12,18 +12,43 @@ import { getProfile } from './profile';
  *   integração comercial, que **não expira**, e chamadas em
  *   `graph.facebook.com` usando o id da conta profissional.
  *
+ * - `zernio`: a conta **não fala com a Meta**. Ela foi conectada no espaço da
+ *   Zernio, que é quem tem o aplicativo aprovado, e o painel fala com a API
+ *   deles. Não existe token da Meta aqui, e não existe host da Meta: pedir um
+ *   para esta conta é um erro de programação, e é por isso que `hostDoDialeto`
+ *   recusa este valor no tipo em vez de devolver o endereço antigo em
+ *   silêncio. Silêncio aqui seria o painel chamando a Meta com uma credencial
+ *   que não é da Meta.
+ *
  * Guardar isso por conta, e não por instalação, é de propósito: o mesmo painel
  * pode ter uma conta antiga conectada e outra nova.
  */
-export type Dialeto = 'instagram' | 'unificado';
+export type Dialeto = 'instagram' | 'unificado' | 'zernio';
 
-export function hostDoDialeto(dialeto: Dialeto): string {
+/** Os dois dialetos que falam com a Meta. A Zernio não é um deles. */
+export type DialetoDaMeta = Exclude<Dialeto, 'zernio'>;
+
+export function falaPelaMeta(dialeto: Dialeto): dialeto is DialetoDaMeta {
+  return dialeto !== 'zernio';
+}
+
+/**
+ * O endereço da Meta deste dialeto.
+ *
+ * O tipo do parâmetro exclui a Zernio de propósito: quem tem uma conta na mão
+ * precisa decidir, com `falaPelaMeta`, antes de perguntar o endereço. Foi essa
+ * exclusão que listou, no dia em que o terceiro dialeto nasceu, os oito
+ * lugares do painel que supunham que toda conta fala com a Meta.
+ */
+export function hostDoDialeto(dialeto: DialetoDaMeta): string {
   return dialeto === 'unificado' ? GRAPH_UNIFICADO : GRAPH_BASE;
 }
 
 /** O que vier do banco torto vale como o dialeto antigo, que é o que existia. */
 export function lerDialeto(valor: unknown): Dialeto {
-  return valor === 'unificado' ? 'unificado' : 'instagram';
+  if (valor === 'unificado') return 'unificado';
+  if (valor === 'zernio') return 'zernio';
+  return 'instagram';
 }
 
 /**
@@ -89,7 +114,8 @@ export async function conferirConta(
 }
 
 export type ContaIdentificada = {
-  dialeto: Dialeto;
+  /** Só os dois da Meta: esta função pergunta à Meta, e a Zernio não passa aqui. */
+  dialeto: DialetoDaMeta;
   igUserId: string;
   username: string | null;
 };
@@ -110,7 +136,9 @@ export async function identificarConta(
   token: string,
   igUserIdInformado?: string | null,
 ): Promise<ContaIdentificada> {
-  const ordem: Dialeto[] = token.startsWith('IGAA') ? ['instagram', 'unificado'] : ['unificado', 'instagram'];
+  const ordem: DialetoDaMeta[] = token.startsWith('IGAA')
+    ? ['instagram', 'unificado']
+    : ['unificado', 'instagram'];
   const erros: string[] = [];
 
   for (const dialeto of ordem) {

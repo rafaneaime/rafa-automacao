@@ -177,7 +177,14 @@ describe('ferramentas', () => {
   });
 
   it('acha por nome e recusa desconhecida', () => {
-    expect(acharFerramenta('leads_quentes')?.name).toBe('leads_quentes');
+    /*
+     * Pelo catálogo deste pacote, e não por um nome escolhido à mão.
+     * `leads_quentes` é ferramenta do Radar: no pacote base ela não existe, e a
+     * linha fixa reprovava o pacote certo. O que vale em todos é achar tudo o
+     * que existe e recusar o que não existe.
+     */
+    expect(FERRAMENTAS.length).toBeGreaterThan(0);
+    for (const f of FERRAMENTAS) expect(acharFerramenta(f.name)?.name).toBe(f.name);
     expect(acharFerramenta('nao_existe')).toBeNull();
     expect(acharFerramenta(null)).toBeNull();
     expect(acharFerramenta(42)).toBeNull();

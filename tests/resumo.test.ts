@@ -49,6 +49,23 @@ describe('resumoEmLinhas', () => {
     });
   });
 
+  /*
+   * As outras datas deste arquivo são do meio-dia, que é o mesmo dia em UTC e
+   * em Brasília — por isso elas passavam enquanto o resumo formatava sem fuso.
+   * Esta é de 21h30 de 09/08 em Brasília, que o banco guarda como 10/08 em
+   * UTC: até 07/12/2026 o resumo abria o período num dia em que nada havia
+   * acontecido.
+   */
+  it('conta o dia no fuso de quem lê, não no do servidor', () => {
+    const instante = new Date('2026-08-10T00:30:00Z');
+
+    const linhas = resumoEmLinhas(
+      resumo({ contatos: 1, primeiraInteracao: instante, ultimaInteracao: instante }),
+    );
+
+    expect(linhas.periodo).toBe('Interações em 09/08/2026.');
+  });
+
   it('não cria Invalid Date quando min e max são nulos', () => {
     const linhas = resumoEmLinhas(
       resumo({ contatos: 4, automacoes: 1, automacoesPublicadas: 1 }),

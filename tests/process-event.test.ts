@@ -75,7 +75,15 @@ describe('processEvent com comentário', () => {
     const result = await processEvent(comment(), d);
 
     expect(result).toEqual({ outcome: 'sent', automationId: 10 });
-    expect(d.publicReply).toHaveBeenCalledWith('c1', 'te chamei!', 'tok');
+    /*
+     * A publicação vai no fim dos dois verbos de comentário.
+     *
+     * A Meta endereça a resposta pelo comentário sozinho e ignora este valor;
+     * a Zernio pede o post **e** o comentário, e sem o post não há endereço. O
+     * motor já tinha a mídia do evento na mão, então o que mudou foi não jogar
+     * ela fora. Ver o `postId` em `ProcessDeps`.
+     */
+    expect(d.publicReply).toHaveBeenCalledWith('c1', 'te chamei!', 'tok', 'm1');
     expect(d.privateReply).toHaveBeenCalledWith(
       'conta',
       'c1',
@@ -86,6 +94,7 @@ describe('processEvent com comentário', () => {
       // A automação vai junto: é ela que a Plataforma carimba no link
       // rastreado para saber, depois, qual oferta gerou a compra.
       10,
+      'm1',
     );
     expect(d.markDelivery).toHaveBeenCalledWith(10, 'fulana', 'sent', null);
     expect(d.upsertContact).toHaveBeenCalledWith(1, 'fulana', 'fulana');

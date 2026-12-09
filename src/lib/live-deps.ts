@@ -13,7 +13,7 @@
  */
 import type { ProcessDeps } from './process-event';
 import { acharContaPorToken, findAccountByIgId } from './repo/accounts';
-import { hostDoDialeto, hostProvavelDoToken } from './meta/dialeto';
+import { falaPelaMeta, hostDoDialeto, hostProvavelDoToken } from './meta/dialeto';
 import { findPublishedAutomations, getAutomation } from './repo/automations';
 import {
   claimDelivery,
@@ -35,7 +35,21 @@ import {
 /** Igual à da Plataforma, e pelo mesmo motivo. Ver `live-deps.ts`. */
 async function hostDaConta(accountIgId: string | null, token: string): Promise<string> {
   const conta = accountIgId ? await findAccountByIgId(accountIgId) : await acharContaPorToken(token);
-  return conta ? hostDoDialeto(conta.dialeto) : hostProvavelDoToken(token);
+  if (!conta) return hostProvavelDoToken(token);
+  if (!falaPelaMeta(conta.dialeto)) {
+    /*
+     * Este pacote não leva o conector da Zernio, então nenhuma conta dele é
+     * conectada por lá — a tela que guarda a chave nem existe aqui. Se um
+     * banco chegar com esse dialeto (painel que já foi Plataforma e voltou,
+     * por exemplo), estourar com nome é o certo: a alternativa seria chamar a
+     * Meta com uma credencial que não é da Meta.
+     */
+    throw new Error(
+      `A conta ${conta.igUserId} está marcada como conectada pela Zernio, ` +
+        'e este painel não tem o conector dela.',
+    );
+  }
+  return hostDoDialeto(conta.dialeto);
 }
 
 export const liveDeps: ProcessDeps = {

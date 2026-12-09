@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { getAutomation } from '@/lib/repo/automations';
 import { getFirstAccount } from '@/lib/repo/accounts';
 import { listMedia, type Media } from '@/lib/meta/media';
-import { hostDoDialeto } from '@/lib/meta/dialeto';
+import { falaPelaMeta, hostDoDialeto } from '@/lib/meta/dialeto';
+import { midiasPelaZernio } from '@/lib/gancho-da-zernio';
 import { salvarAutomacao, excluirAutomacao } from '../../actions';
 import { BotoesSalvar } from './botoes-salvar';
 import { CamposDeVariacoes } from './campo-variacoes';
@@ -33,7 +34,20 @@ export default async function EditorPage({
 
   if (account) {
     try {
-      midias = await listMedia(account.igUserId, account.accessToken, hostDoDialeto(account.dialeto));
+      /*
+       * Duas portas, e a pergunta é da conta.
+       *
+       * O gancho devolve `null` quando a conta não é da Zernio — e no pacote
+       * sem conector devolve `null` sempre, o que mantém esta tela idêntica
+       * nos dois lados. Lista vazia é outra coisa: é a conta da Zernio sem
+       * publicação, e aí o seletor fica vazio porque é isso que existe.
+       */
+      const pelaZernio = await midiasPelaZernio(account);
+      if (pelaZernio) {
+        midias = pelaZernio;
+      } else if (falaPelaMeta(account.dialeto)) {
+        midias = await listMedia(account.igUserId, account.accessToken, hostDoDialeto(account.dialeto));
+      }
     } catch (error) {
       erroMidias = String(error);
     }

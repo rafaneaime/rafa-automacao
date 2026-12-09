@@ -8,3 +8,5 @@
  * igual nos quatro pacotes.
  */
 export async function iaResponde(): Promise<void> {}
+/** Ver `gancho-da-ia.ts`: sem IA não há orientação para aplicar. */
+export async function iaOrientada(_payload: unknown): Promise<void> {}

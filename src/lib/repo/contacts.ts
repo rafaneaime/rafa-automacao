@@ -1,4 +1,5 @@
 ﻿import { sql } from '../db';
+import { dataCurta } from '../painel/datas';
 import type { Contact } from './types';
 
 /**
@@ -154,8 +155,13 @@ export function resumoEmLinhas(resumo: ResumoDoBanco): LinhasDoResumo {
   let periodo = 'Ainda não há interações. Isso é normal em uma instalação nova.';
 
   if (resumo.primeiraInteracao && resumo.ultimaInteracao) {
-    const primeira = resumo.primeiraInteracao.toLocaleDateString('pt-BR');
-    const ultima = resumo.ultimaInteracao.toLocaleDateString('pt-BR');
+    /*
+     * O dia pela `dataCurta`, no fuso de São Paulo. Isto roda no servidor, que
+     * na Vercel está em UTC: a interação das 22h de ontem era contada como
+     * sendo de hoje, e o resumo abria o período num dia em que nada aconteceu.
+     */
+    const primeira = dataCurta(resumo.primeiraInteracao);
+    const ultima = dataCurta(resumo.ultimaInteracao);
     periodo = primeira === ultima
       ? `Interações em ${primeira}.`
       : `Interações de ${primeira} a ${ultima}.`;

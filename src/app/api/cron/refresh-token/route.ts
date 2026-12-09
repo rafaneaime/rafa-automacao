@@ -3,7 +3,10 @@ import { refreshLongLived } from '@/lib/meta/token';
 import { getFirstAccount, updateAccountToken } from '@/lib/repo/accounts';
 import { authorizeCron } from '@/lib/cron-auth';
 import { garantirInscricao, type Reinscricao } from '@/lib/meta/subscribe';
-import { hostDoDialeto } from '@/lib/meta/dialeto';
+import { falaPelaMeta, hostDoDialeto } from '@/lib/meta/dialeto';
+// Pelo gancho, nunca pelo módulo da Zernio: esta rotina é da base e viaja para
+// pacote que não leva o conector. Ver `src/lib/gancho-da-zernio-na-rotina.ts`.
+import { manterConexaoDaZernio } from '@/lib/gancho-da-zernio-na-rotina';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,8 +42,50 @@ export async function GET(request: NextRequest) {
   const denied = authorizeCron(request);
   if (denied) return denied;
 
+  /*
+   * A conexão pela Zernio vem primeiro, e vem fora de toda a conta de dias
+   * abaixo, porque ela é da INSTALAÇÃO e não da conta.
+   *
+   * Quem conectou pelo botão tem uma autorização que vale 30 dias e se
+   * renova a cada uso. Esta passada diária é o que mantém essa janela aberta
+   * num painel parado -- sem ela, um mês sem movimento desconectaria a
+   * instalação, e a dona descobriria por uma automação que não respondeu.
+   *
+   * Instalação conectada pela chave colada passa por aqui e não faz nada:
+   * `manterConexaoDaZernio` devolve 'sem-token'. E ela nunca estoura, para
+   * não derrubar a renovação do token da Meta logo abaixo.
+   */
+  const zernio = await manterConexaoDaZernio();
+
   const account = await getFirstAccount();
-  if (!account) return Response.json({ ok: true, acao: 'nenhuma conta conectada' });
+  if (!account) return Response.json({ ok: true, acao: 'nenhuma conta conectada', zernio });
+
+  /*
+   * Conta conectada pela Zernio não tem token DA META para renovar aqui.
+   *
+   * São dois tokens diferentes, e confundi-los daria erro todo dia. O desta
+   * linha é o da conta do Instagram dela guardada lá, e quem renova é a Zernio.
+   * O nosso, o da conexão deste painel com eles, já foi mantido acima por
+   * `manterConexaoDaZernio` — aquele sim é nosso e vence em 1 hora.
+   *
+   * O token é deles e eles renovam antes de cada chamada — o mapa da API diz
+   * isso em letra: a leitura "refreshes the token before the call when it has
+   * expired", e quando não dá, responde 401 `TOKEN_EXPIRED` e a conta precisa
+   * ser reconectada no painel deles. O aviso que interessa é o
+   * `needsReconnection` da conta, que a tela da Zernio mostra.
+   *
+   * Sair aqui, antes da inscrição, é de propósito: `garantirInscricao` fala com
+   * a Meta, e esta conta não tem credencial da Meta. Pedir renovação de um
+   * token que não existe daria erro todos os dias, e erro diário que não
+   * significa nada é como se deixa de olhar para o que significa.
+   */
+  if (!falaPelaMeta(account.dialeto)) {
+    return Response.json({
+      ok: true,
+      acao: 'conta pela Zernio: quem renova o token da conta é a Zernio',
+      zernio,
+    });
+  }
 
   /*
    * Antes do token, a inscrição do webhook.
@@ -91,6 +136,7 @@ export async function GET(request: NextRequest) {
       ok: true,
       acao: 'token do login unificado não expira',
       inscricao: estadoDaInscricao,
+      zernio,
     });
   }
 
@@ -104,6 +150,7 @@ export async function GET(request: NextRequest) {
       acao: 'ainda não precisa',
       diasRestantes: Math.round(diasRestantes),
       inscricao: estadoDaInscricao,
+      zernio,
     });
   }
 
@@ -115,6 +162,7 @@ export async function GET(request: NextRequest) {
       acao: 'renovado',
       novosDias: Math.round(expiresInSeconds / 86400),
       inscricao: estadoDaInscricao,
+      zernio,
     });
   } catch (error) {
     // O detalhe do erro — que inclui a
@@ -125,6 +173,7 @@ export async function GET(request: NextRequest) {
         ok: false,
         erro: 'Não foi possível renovar o token. Veja os logs do deploy.',
         inscricao: estadoDaInscricao,
+        zernio,
       },
       { status: 500 },
     );

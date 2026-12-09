@@ -19,7 +19,7 @@ import {
   garantirInscricao,
   type LeituraDaAssinatura,
 } from '@/lib/meta/subscribe';
-import { hostDoDialeto } from '@/lib/meta/dialeto';
+import { falaPelaMeta, hostDoDialeto } from '@/lib/meta/dialeto';
 import { getFirstAccount } from '@/lib/repo/accounts';
 import { NOME_DO_CAMPO } from '@/lib/painel/campos-do-webhook';
 import { requirePanelSession } from '@/lib/auth';
@@ -93,6 +93,16 @@ export default async function LogsPage({
   const conta = await getFirstAccount();
   const inscricao = await (async () => {
     if (!conta?.accessToken) return { ok: false as const, motivo: 'conta-nao-conectada' as const };
+    /*
+     * Conta conectada pela Zernio não tem inscrição na Meta para conferir.
+     * Quem tem o aplicativo é a Zernio, e os campos de aviso são de lá. Rodar
+     * o diagnóstico da Meta aqui perguntaria com credencial de outro lugar e
+     * desenharia "não respondeu" para uma conexão que está perfeita — e esta é
+     * a tela em que a pessoa chega quando acha que algo quebrou.
+     */
+    if (!falaPelaMeta(conta.dialeto)) {
+      return { ok: false as const, motivo: 'conta-pela-zernio' as const };
+    }
     const conferida = await garantirInscricao(
       conta.igUserId,
       conta.accessToken,
@@ -451,7 +461,9 @@ export default async function LogsPage({
             <p className="text-sm">
               {inscricao.motivo === 'conta-nao-conectada'
                 ? 'Conecte a conta do Instagram em Configuração para poder perguntar isto ao Instagram.'
-                : 'Não consegui perguntar ao Instagram agora. Tente recarregar esta tela em alguns instantes.'}
+                : inscricao.motivo === 'conta-pela-zernio'
+                  ? 'Esta conta está conectada pela Zernio, então não há inscrição na Meta para conferir aqui: quem recebe os avisos do Instagram é a Zernio, e quem os repassa para este painel é o cadastro que está em Configuração, na conexão pela Zernio.'
+                  : 'Não consegui perguntar ao Instagram agora. Tente recarregar esta tela em alguns instantes.'}
             </p>
           ) : (
             <>

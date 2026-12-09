@@ -6,7 +6,7 @@ import { requirePanelSession } from '@/lib/auth';
 import { getFirstAccount } from '@/lib/repo/accounts';
 import { contatosSemUsername, gravarPerfilSeAusente } from '@/lib/repo/contacts';
 import { getPerfilDaConversa } from '@/lib/meta/profile';
-import { hostDoDialeto } from '@/lib/meta/dialeto';
+import { falaPelaMeta, hostDoDialeto } from '@/lib/meta/dialeto';
 import {
   createAutomation,
   getAutomation,
@@ -57,13 +57,21 @@ export async function completarPerfisDeContatos() {
 
   const account = await getFirstAccount();
   if (!account) return;
+  /*
+   * Conta da Zernio não passa por aqui, e não é falta: a entrega deles já traz
+   * o `@` de quem escreveu (e de quebra se a pessoa segue a conta), então não
+   * existe contato sem `@` para completar. Perguntar à Meta por uma conta que
+   * não fala com a Meta seria uma chamada com credencial de outro lugar.
+   */
+  if (!falaPelaMeta(account.dialeto)) return;
+  const host = hostDoDialeto(account.dialeto);
 
   for (const contato of await contatosSemUsername(account.id, 25)) {
     // Melhor esforço: um perfil que a Meta não devolve não pode impedir os
     // outros. Ele continua na lista para a próxima vez.
     await gravarPerfilSeAusente(
       contato.id,
-      await getPerfilDaConversa(contato.igUserId, account.accessToken, hostDoDialeto(account.dialeto)),
+      await getPerfilDaConversa(contato.igUserId, account.accessToken, host),
     );
   }
 

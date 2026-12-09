@@ -11,6 +11,7 @@ import {
 } from '@/lib/painel/saude';
 import { TEM_ATENDIMENTO } from '@/lib/painel/navegacao';
 import { Cartao, Chip, Secao, Vazio } from '@/lib/painel/ui';
+import { SecaoDaZernio } from '@/lib/gancho-da-zernio';
 import type { Account } from '@/lib/repo/types';
 import { ConectarBotao } from './conectar-botao';
 
@@ -39,7 +40,13 @@ type LinhasDoResumo = {
   periodo: string;
 };
 
-export default async function ConfiguracaoPage() {
+export default async function ConfiguracaoPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const parametros = (await searchParams) ?? {};
+  const resultadoDaZernio = String(parametros.zernio ?? '');
   const bancoInformado = credencialPresente(process.env.DATABASE_URL);
   let bancoOperacional = bancoInformado;
   let account: Account | null = null;
@@ -183,6 +190,8 @@ export default async function ConfiguracaoPage() {
           </p>
         )}
       </section>
+
+      {bancoOperacional && <SecaoDaZernio resultado={resultadoDaZernio} />}
 
       <Secao
         titulo="Saúde da instalação"
