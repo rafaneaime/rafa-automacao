@@ -39,9 +39,15 @@ export const TEM_ATENDIMENTO = false;
  *
  * Os `utm_` dizem, na página de vendas, que a visita veio de dentro do painel
  * de quem já instalou — o público mais quente que existe para essa oferta.
+ *
+ * O endereço é `/radar`, conferido no ar. Até 11/12/2026 ele era
+ * `/radar-de-compradores`, que nunca existiu no site: quem clicava em Upgrade
+ * dentro do painel caía num 404. O endereço de uma página de vendas não é
+ * provado por teste nenhum daqui, porque quem publica a página é outro
+ * repositório — então mudar este valor pede abrir o endereço antes.
  */
 export const CONVITE_DE_UPGRADE: ConviteDeUpgrade | null = {
-  href: 'https://adeusmensalidade.com.br/radar-de-compradores?utm_source=meuchat&utm_medium=painel&utm_campaign=upgrade',
+  href: 'https://adeusmensalidade.com.br/radar?utm_source=meuchat&utm_medium=painel&utm_campaign=upgrade',
   label: 'Upgrade',
 };
 
