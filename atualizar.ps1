@@ -249,7 +249,51 @@ function SincronizarComOModelo($cabecalhos, $modelo, $copia, $ramoModelo, $ramoC
   return $true
 }
 
-$MODELO = 'adeus-mensalidade/plataforma'
+# Os dois modelos de comprador. O terceiro repositorio, o das nossas duas
+# instalacoes, nao entra aqui de proposito: ele nao e modelo de ninguem.
+$MODELO_RADAR = 'adeus-mensalidade/plataforma'
+$MODELO_RADAR_IA = 'adeus-mensalidade/plataforma-ia'
+
+<#
+  Qual modelo serve para ESTA copia.
+
+  `SincronizarComOModelo` grava na copia a arvore inteira do modelo: arquivo
+  que sumiu do modelo tem que sumir da copia, senao a instalacao acumula
+  codigo que ninguem mantem. Enquanto houve um modelo so, isso era seguro.
+  Desde 09/12/2026 ha dois, e a mesma linha vira destruicao: mandar o modelo
+  sem IA para quem tem o Radar com IA apaga a IA do painel, telas e tudo, sem
+  aviso nenhum. Ate 28/12/2026 era exatamente isso que o comando fazia.
+
+  Quem decide e a ARVORE da copia, e nao o `template_repository`, porque os
+  dois divergem num caso real: quem comprou o Radar e ganhou a IA depois, na
+  mao, tem uma copia gerada do modelo sem IA com a IA dentro. Pelo template,
+  o comando apagaria justamente o que ela pagou. A arvore e o que de fato
+  existe, e e ela que seria apagada.
+
+  O pre-checkout so existe nas nossas duas instalacoes, que vivem noutro
+  repositorio. Qualquer modelo de comprador apagaria o pre-checkout delas, do
+  mesmo jeito; entao aqui o comando para, e quem para e quem chama.
+#>
+<#
+  Os nomes que uma copia pode ter, na ordem em que se procura.
+
+  Quem copiou o modelo com IA pelo botao ficou com um repositorio chamado
+  `plataforma-ia`, que e o nome que o guia manda escrever. Procurar so por
+  `plataforma` fazia o comando nao achar a copia dela e criar uma nova, sem IA,
+  ligando o painel nessa — de longe o pior desfecho possivel. Por isso o com IA
+  vem primeiro.
+#>
+function NomesDeCopia {
+  return @('plataforma-ia', 'plataforma')
+}
+
+function ModeloDaCopia($caminhos) {
+  $MARCADOR_IA = 'src/lib/ia/atendimento.ts'
+  $MARCADOR_NOSSA = 'src/app/api/painel/precheckout/route.ts'
+  if ($caminhos -contains $MARCADOR_NOSSA) { return 'nossa' }
+  if ($caminhos -contains $MARCADOR_IA) { return 'adeus-mensalidade/plataforma-ia' }
+  return 'adeus-mensalidade/plataforma'
+}
 
 Write-Host ""
 Write-Host "Atualizacao para o Radar"
@@ -301,9 +345,7 @@ Passo "Vercel: $($eu.user.username)"
   Por isso a mensagem conta os dois casos, e quem instalou pelo site sai daqui
   com um endereco, e nao com uma busca no e-mail.
 #>
-Titulo "Conferindo o acesso ao modelo do Radar"
-$modeloInfo = TentarApi 'GET' "https://api.github.com/repos/$MODELO" $cabecalhoGitHub $null
-if (-not $modeloInfo) {
+function SemAcessoAoModelo {
   Write-Host ""
   Write-Host "Nao consegui ler o modelo do Radar com a sua conta do GitHub."
   Write-Host ""
@@ -323,7 +365,19 @@ if (-not $modeloInfo) {
   Write-Host "  4. volte aqui e rode de novo"
   Erro "nao consegui ler o modelo do Radar com a sua conta."
 }
-Passo "modelo visivel: $MODELO"
+
+<#
+  Os dois modelos de comprador, conferidos aqui so para a pessoa nao percorrer
+  o comando inteiro e esbarrar no fim. Qual deles serve so se sabe depois de
+  ler a copia dela, mais abaixo — e e la que a falta do modelo CERTO para o
+  comando. Os dois vivem na mesma organizacao, entao quem enxerga um
+  normalmente enxerga o outro.
+#>
+Titulo "Conferindo o acesso aos modelos do Radar"
+$infoRadar = TentarApi 'GET' "https://api.github.com/repos/$MODELO_RADAR" $cabecalhoGitHub $null
+$infoRadarIa = TentarApi 'GET' "https://api.github.com/repos/$MODELO_RADAR_IA" $cabecalhoGitHub $null
+if (-not $infoRadar -and -not $infoRadarIa) { SemAcessoAoModelo }
+Passo "modelo visivel"
 
 Titulo "Qual painel atualizar"
 $projetos = ChamarApi 'GET' 'https://api.vercel.com/v9/projects?limit=100' $cabecalhoVercel $null
@@ -432,33 +486,81 @@ if ($projeto.link) { $ligadoAgora = $projeto.link.org + '/' + $projeto.link.repo
 # O painel ja pode estar ligado a uma copia do modelo — quem ja tem o Radar e
 # so quer a versao nova. Ai nao se cria nem se troca nada: o trabalho e trazer
 # o codigo para dentro da copia que ja esta ligada.
+$MODELOS_DE_COMPRADOR = @($MODELO_RADAR, $MODELO_RADAR_IA)
 $copia = $null
 $jaEraORadar = $false
 if ($projeto.link) {
   $ligada = TentarApi 'GET' "https://api.github.com/repos/$ligadoAgora" $cabecalhoGitHub $null
-  if ($ligada -and $ligada.template_repository.full_name -eq $MODELO) {
+  if ($ligada -and ($MODELOS_DE_COMPRADOR -contains $ligada.template_repository.full_name)) {
     $copia = $ligada
     $jaEraORadar = $true
     Passo "o seu painel ja usa a sua copia do Radar: $($copia.full_name)"
   }
 }
 
+$copiaJaExistia = $false
 if (-not $copia) {
-  # Pode ter sobrado de uma tentativa anterior. Se veio do nosso modelo, serve.
-  $copia = TentarApi 'GET' "https://api.github.com/repos/$($usuario.login)/$nomeRepo" $cabecalhoGitHub $null
-  if ($copia) {
-    if ($copia.template_repository.full_name -ne $MODELO) {
-      Erro "voce ja tem um repositorio chamado '$nomeRepo' que nao veio deste sistema. Renomeie ou apague esse repositorio e rode de novo."
+  # Pode ter sobrado de uma tentativa anterior. Se veio de um dos nossos
+  # modelos, serve. A copia com IA vem primeiro de proposito: achar a sem IA e
+  # ligar o painel nela, tendo a com IA do lado, seria tirar a IA de quem pagou
+  # por ela — e e essa a troca cara, nao a outra.
+  foreach ($nome in (NomesDeCopia)) {
+    $achada = TentarApi 'GET' "https://api.github.com/repos/$($usuario.login)/$nome" $cabecalhoGitHub $null
+    if (-not $achada) { continue }
+    if (-not ($MODELOS_DE_COMPRADOR -contains $achada.template_repository.full_name)) {
+      Erro "voce ja tem um repositorio chamado '$nome' que nao veio deste sistema. Renomeie ou apague esse repositorio e rode de novo."
     }
+    $copia = $achada
+    $copiaJaExistia = $true
     Passo "ja existia, de uma tentativa anterior: $($copia.full_name)"
-  } else {
-    # Private nao e opcional: o codigo do Radar e de quem comprou.
-    $copia = ChamarApi 'POST' "https://api.github.com/repos/$MODELO/generate" $cabecalhoGitHub @{
-      owner = $usuario.login; name = $nomeRepo; private = $true
-      description = 'Meu Radar'
-    }
-    Passo "repositorio criado: $($copia.full_name)"
+    break
   }
+} else {
+  $copiaJaExistia = $true
+}
+
+<#
+  Qual modelo serve para esta copia — e so agora da para saber.
+
+  A pergunta e "o que esta dentro da copia hoje?", porque e isso que a
+  sincronizacao vai substituir inteiro. Para copia que ainda nao existe nao ha
+  nada dentro: e instalacao nova, e instalacao nova e o Radar sem IA. Quem
+  comprou o Radar com IA copia o modelo dela pelo botao, no guia, e so depois
+  volta aqui para as atualizacoes.
+#>
+$MODELO = $MODELO_RADAR
+if ($copiaJaExistia) {
+  $ramoAtual = $copia.default_branch
+  if (-not $ramoAtual) { $ramoAtual = 'main' }
+  # A arvore e lida de novo dentro de SincronizarComOModelo. Duas leituras da
+  # mesma coisa sao duas chamadas baratas; decidir o modelo depois de ja estar
+  # gravando seria tarde.
+  $commitDaCopia = ChamarApi 'GET' "https://api.github.com/repos/$($copia.full_name)/commits/$ramoAtual" $cabecalhoGitHub $null
+  $arvoreDaCopia = ChamarApi 'GET' "https://api.github.com/repos/$($copia.full_name)/git/trees/$($commitDaCopia.commit.tree.sha)?recursive=1" $cabecalhoGitHub $null
+  $caminhosDaCopia = @($arvoreDaCopia.tree | Where-Object { $_.type -eq 'blob' } | ForEach-Object { $_.path })
+  $escolhido = ModeloDaCopia $caminhosDaCopia
+  if ($escolhido -eq 'nossa') {
+    Erro "esta copia tem o pre-checkout, entao ela e uma das nossas instalacoes e nao se atualiza por aqui. Me chame."
+  }
+  $MODELO = $escolhido
+}
+
+if ($MODELO -eq $MODELO_RADAR_IA) {
+  $modeloInfo = $infoRadarIa
+  Passo "a sua copia tem a IA do atendimento: vou trazer a versao com IA"
+} else {
+  $modeloInfo = $infoRadar
+  Passo "vou trazer a versao do Radar"
+}
+if (-not $modeloInfo) { SemAcessoAoModelo }
+
+if (-not $copia) {
+  # Private nao e opcional: o codigo do Radar e de quem comprou.
+  $copia = ChamarApi 'POST' "https://api.github.com/repos/$MODELO/generate" $cabecalhoGitHub @{
+    owner = $usuario.login; name = $nomeRepo; private = $true
+    description = 'Meu Radar'
+  }
+  Passo "repositorio criado: $($copia.full_name)"
 }
 
 Titulo "O que vai acontecer"
